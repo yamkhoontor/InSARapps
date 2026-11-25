@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOS Decomposition – InSAR Apps</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<header><a href="index.html">← All apps</a><h1>LOS Decomposition</h1><p>Chapter 4</p></header>
+<main>
+<div class="intro">Combine line-of-sight (LOS) results from two or more viewing geometries into vertical and east–west movement, or see what each satellite geometry would record for a given three-dimensional movement. Sign convention: LOS positive towards the satellite; up, east and north positive.</div>
+<div class="tabs">
+  <button class="active" data-tab="t1">LOS → vertical and east</button>
+  <button data-tab="t2">3-D movement → LOS</button>
+</div>
+
+<section class="panel active" id="t1">
+  <p class="note">Worked Example 4.2: ascending −9.62 mm, descending −5.62 mm. North–south movement is assumed negligible.</p>
+  <table class="data" id="geo1">
+    <tr><th>Geometry</th><th>Incidence θ (°)</th><th>Heading α<sub>h</sub> (°)</th><th>LOS movement (mm)</th><th>Use</th></tr>
+  </table>
+  <button class="btn" id="calc1">Calculate</button>
+  <div class="result" id="r1"></div>
+  <canvas id="c1"></canvas>
+</section>
+
+<section class="panel" id="t2">
+  <p class="note">Worked Examples 4.1 and 4.4: a 20 mm northward movement is almost invisible. Change the movement and watch the LOS values.</p>
+  <div class="grid">
+    <div><label>East d<sub>E</sub> (mm)</label><input type="number" id="dE2" value="0"></div>
+    <div><label>North d<sub>N</sub> (mm)</label><input type="number" id="dN2" value="20"></div>
+    <div><label>Up d<sub>U</sub> (mm)</label><input type="number" id="dU2" value="0"></div>
+  </div>
+  <div class="grid">
+    <div><label>Ascending θ (°)</label><input type="number" id="ta2" value="39"></div>
+    <div><label>Ascending heading (°)</label><input type="number" id="ha2" value="-12"></div>
+    <div><label>Descending θ (°)</label><input type="number" id="td2" value="41"></div>
+    <div><label>Descending heading (°)</label><input type="number" id="hdd2" value="192"></div>
+  </div>
+  <div class="result" id="r2"></div>
+  <canvas id="c2"></canvas>
+</section>
+</main>
+<footer>Companion app to <i>InSAR for Surveyors and Engineers</i> by Yam Khoon Tor. © 2026. For learning and general guidance only.</footer>
+<script src="js/common.js"></script>
+<script>
+const rows = [["Ascending", 39, -12, -9.62, true], ["Descending", 41, 192, -5.62, true], ["Ascending 2 (optional)", 34, -12, "", false]];
+const tb = $("geo1");
+rows.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${r[0]}</td><td><input type="number" id="th${i}" value="${r[1]}"></td><td><input type="number" id="hd${i}" value="${r[2]}"></td><td><input type="number" id="los${i}" value="${r[3]}" step="0.01"></td><td style="text-align:center"><input type="checkbox" id="use${i}" ${r[4] ? "checked" : ""}></td>`;
+  tb.appendChild(tr);
+});
+function t1() {
+  const A = [], b = [], used = [];
+  rows.forEach((r, i) => {
+    if (!$("use" + i).checked) return;
+    const th = num("th" + i), hd = num("hd" + i), los = num("los" + i);
+    if (![th, hd, los].every(isFinite)) return;
+    const u = losVector(th, hd); A.push([u[2], u[0]]); b.push(los); used.push({ name: r[0], u, los, th });
+  });
+  if (A.length < 2) { $("r1").innerHTML = '<span class="err">At least two geometries with LOS values are needed.</span>'; return; }
+  const s = lsq(A, b);
+  if (!s) { $("r1").innerHTML = '<span class="err">The geometries are too similar to separate vertical and east–west movement.</span>'; return; }
+  const out = used.map(g => [g.name + " unit vector (E, N, U)", `[${g.u.map(v => fmt(v, 3)).join(", ")}]`]);
+  out.push(["Vertical movement d<sub>U</sub>", fmt(s.x[0], 2) + " mm"], ["East–west movement d<sub>E</sub>", fmt(s.x[1], 2) + " mm"]);
+  if (A.length > 2) out.push(["Residuals (mm)", s.v.map(v => fmt(v, 2)).join(", ")]);
+  used.forEach(g => out.push([`Vertical-only estimate from ${g.name} (d / cos θ)`, fmt(g.los / Math.cos(g.th * D2R), 2) + " mm"]));
+  showResults("r1", out);
+  plot("c1", { series: [{ x: [1, 2], y: [s.x[0], s.x[1]], type: "bars", color: BLUE, bw: 60 }], xlim: [0.4, 2.6],
+    xlabel: "1 = Up      2 = East", ylabel: "Movement (mm)", hlines: [{ y: 0, color: "#000", dash: [] }], aspect: 0.35 });
+}
+function t2() {
+  const d = [num("dE2"), num("dN2"), num("dU2")];
+  const ua = losVector(num("ta2"), num("ha2")), ud = losVector(num("td2"), num("hdd2"));
+  const la = ua.reduce((s, v, i) => s + v * d[i], 0), ld = ud.reduce((s, v, i) => s + v * d[i], 0);
+  const mag = Math.hypot(...d);
+  showResults("r2", [["Ascending unit vector (E, N, U)", `[${ua.map(v => fmt(v, 3)).join(", ")}]`], ["Descending unit vector (E, N, U)", `[${ud.map(v => fmt(v, 3)).join(", ")}]`],
+    ["Ascending LOS", fmt(la, 2) + " mm"], ["Descending LOS", fmt(ld, 2) + " mm"], ["Size of true 3-D movement", fmt(mag, 2) + " mm"],
+    ["Largest share seen in either LOS", mag > 0 ? fmt(Math.max(Math.abs(la), Math.abs(ld)) / mag * 100, 0) + " %" : "–"]]);
+  plot("c2", { series: [{ x: [0.85, 1.85, 2.85], y: ua, type: "bars", color: BLUE, label: "Ascending", bw: 34 }, { x: [1.15, 2.15, 3.15], y: ud, type: "bars", color: "#9DB3CC", label: "Descending", bw: 34 }],
+    xlim: [0.4, 3.6], ylim: [-1, 1.05], xlabel: "1 = East    2 = North    3 = Up", ylabel: "LOS sensitivity", hlines: [{ y: 0, color: "#000", dash: [] }], aspect: 0.4 });
+}
+$("calc1").addEventListener("click", t1);
+document.querySelectorAll("#t1 input").forEach(e => e.addEventListener("input", t1));
+document.querySelectorAll("#t2 input").forEach(e => e.addEventListener("input", t2));
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setTimeout(() => { t1(); t2(); }, 10)));
+window.addEventListener("load", () => { t1(); t2(); }); window.addEventListener("resize", () => { t1(); t2(); });
+</script>
+</body></html>
