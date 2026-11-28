@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 2: SAR Geometry | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="Wavelength, slant range, resolution, layover and shadow of a tall building.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 2: SAR Geometry</h1>
+<p class="sub">Chapter 2: Radar Basics</p>
+<p>Work out the wavelength from the frequency, the slant range and echo time, the range and azimuth resolution, and how far a tall building's roof echo is displaced by layover. The defaults are the Sentinel-1 values of Worked Examples 2.1 to 2.4. Try a 30-storey HDB block (about 90 m) and a 280 m tower.</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div></div>
+    <div class="panel"><div class="chartbox"><canvas id="c1"></canvas></div></div>
+    <div class="panel"><div class="chartbox"><canvas id="c2"></canvas></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> The synthetic aperture turns a 12 m antenna that would see a 4 km smear into a pixel about 6 m long, and a smaller antenna gives a finer pixel. Range resolution depends only on the bandwidth. A tall building's roof echo lands far in front of it, often on another building, and the ground behind it is lost in shadow.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "f", label: "Centre frequency", min: 1, max: 10, step: 0.005, value: 5.405, unit: "GHz", decimals: 3 },
+  { key: "H", label: "Satellite altitude H", min: 500, max: 800, step: 1, value: 693, unit: "km", decimals: 0 },
+  { key: "th", label: "Incidence angle θ", min: 20, max: 50, step: 1, value: 39, unit: "°", decimals: 0 },
+  { key: "B", label: "Range bandwidth B", min: 10, max: 600, step: 0.5, value: 56.5, unit: "MHz", decimals: 1 },
+  { key: "L", label: "Antenna length L", min: 2, max: 15, step: 0.1, value: 12.3, unit: "m", decimals: 1 },
+  { key: "h", label: "Building height h", min: 10, max: 300, step: 5, value: 150, unit: "m", decimals: 0 }], render);
+function render() {
+  const lam = IN.C / (st.f * 1e9), th = st.th * IN.D2R, R = st.H * 1000 / Math.cos(th), t = 2 * R / IN.C;
+  const dr = IN.C / (2 * st.B * 1e6), dg = dr / Math.sin(th), dreal = lam * R / st.L, dsar = st.L / 2;
+  const lay = st.h / Math.tan(th), sh = st.h * Math.tan(th);
+  IN.kpis("#kpis", [["Wavelength λ = c/f", F(lam * 1000, 1), "mm"], ["Slant range R ≈ H/cos θ", F(R / 1000, 0), "km"], ["Echo time t = 2R/c", F(t * 1000, 2), "ms"],
+    ["Slant-range resolution δr", F(dr, 2), "m"], ["Ground-range resolution δg", F(dg, 2), "m"], ["Real-aperture azimuth δa,RAR", F(dreal, 0), "m"],
+    ["SAR azimuth resolution δa,SAR", F(dsar, 2), "m"], ["Layover of roof, h/tan θ", F(lay, 0), "m towards the satellite"], ["Shadow, h tan θ", F(sh, 0), "m behind the building"]]);
+  const w = 30, x0 = -lay - 20, x1 = w + sh + 20;
+  AD.plot("#c1", { title: "Layover and shadow (satellite to the left)", height: 280, xlabel: "ground distance (m)", ylabel: "height (m)", legend: "top", xlim: [x0, x1], ylim: [-0.15 * st.h, 1.25 * st.h],
+    series: [{ x: [x0, x1], y: [0, 0], color: C.grey, width: 1 },
+      { x: [0, 0, w, w], y: [0, st.h, st.h, 0], color: C.blue, width: 2.5, label: "building" },
+      { x: [-lay, 0], y: [0, st.h], color: C.blue, dash: [3, 3], width: 1.2, label: "equal slant range" },
+      { x: [w, w + sh], y: [0, 0], color: "#222", width: 6, label: "shadow" },
+      { x: [-lay], y: [0], type: "points", size: 6, color: C.orange, label: "where the roof echo appears" }] });
+  const ths = IN.linspace(20, 50, 61);
+  AD.plot("#c2", { title: "Ground-range resolution against incidence angle", height: 230, xlabel: "incidence angle θ (°)", ylabel: "δg (m)", legend: false,
+    series: [{ x: ths, y: ths.map((a) => dr / Math.sin(a * IN.D2R)), color: C.blue, width: 2 }, { x: [st.th], y: [dg], type: "points", size: 5, color: C.orange }] });
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>

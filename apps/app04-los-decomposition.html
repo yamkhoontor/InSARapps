@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 4: LOS Decomposition | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="Combine ascending and descending line-of-sight results into vertical and east–west movement.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 4: LOS Decomposition</h1>
+<p class="sub">Chapter 4: Line of Sight</p>
+<p>Set a true three-dimensional movement and the geometry of an ascending and a descending pass. The app shows what each satellite records along its line of sight, then combines the two to recover the vertical and east–west movement, ignoring north–south movement as Chapter 4 does. The defaults are Worked Examples 4.1 and 4.2: 10 mm of settlement and 3 mm of eastward movement.</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div></div>
+    <div class="panel grid2"><div class="chartbox"><canvas id="c1"></canvas></div><div class="chartbox"><canvas id="c2"></canvas></div></div>
+    <div class="panel"><div id="tab" class="scroll"></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> Two geometries recover the vertical and east–west movement exactly when there is no north–south movement. Dividing a single line of sight by cos θ is wrong whenever there is horizontal movement. Add 20 mm of northward movement and watch how little of it either satellite sees, and how it slightly biases the result.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "dE", label: "True east movement dE", min: -20, max: 20, step: 0.5, value: 3, unit: "mm" },
+  { key: "dN", label: "True north movement dN", min: -20, max: 20, step: 0.5, value: 0, unit: "mm" },
+  { key: "dU", label: "True up movement dU", min: -30, max: 10, step: 0.5, value: -10, unit: "mm" },
+  { key: "ta", label: "Ascending incidence θA", min: 29, max: 46, step: 1, value: 39, unit: "°", decimals: 0 },
+  { key: "ha", label: "Ascending heading", min: -20, max: -5, step: 1, value: -12, unit: "°", decimals: 0 },
+  { key: "td", label: "Descending incidence θD", min: 29, max: 46, step: 1, value: 41, unit: "°", decimals: 0 },
+  { key: "hd", label: "Descending heading", min: 185, max: 200, step: 1, value: 192, unit: "°", decimals: 0 }], render);
+function render() {
+  const d = [st.dE, st.dN, st.dU], ua = IN.los(st.ta, st.ha), ud = IN.los(st.td, st.hd);
+  const la = IN.dot(ua, d), ld = IN.dot(ud, d);
+  const det = ua[2] * ud[0] - ua[0] * ud[2], dU = (la * ud[0] - ua[0] * ld) / det, dE = (ua[2] * ld - ud[2] * la) / det;
+  const va = la / ua[2], vd = ld / ud[2];
+  IN.kpis("#kpis", [["Ascending records", F(la, 2), "mm along its line of sight"], ["Descending records", F(ld, 2), "mm along its line of sight"],
+    ["Recovered vertical dU", F(dU, 2), "mm (true " + F(st.dU, 1) + ")"], ["Recovered east dE", F(dE, 2), "mm (true " + F(st.dE, 1) + ")"],
+    ["Vertical-only, ascending", F(va, 1), "mm (d/cos θ)"], ["Vertical-only, descending", F(vd, 1), "mm (d/cos θ)"]]);
+  AD.plot("#c1", { title: "Line-of-sight sensitivity", height: 260, legend: "top", ylim: [-1, 1], xticks: [{ v: 0, label: "East" }, { v: 1, label: "North" }, { v: 2, label: "Up" }], xlim: [-0.6, 2.6],
+    series: [{ x: [0, 1, 2], y: ua, type: "bar", color: C.blue, label: "ascending" }, { x: [0, 1, 2], y: ud, type: "bar", color: C.light, label: "descending" }], hlines: [{ y: 0, color: "#555", dash: [] }] });
+  AD.plot("#c2", { title: "True and recovered movement", height: 260, legend: "top", xticks: [{ v: 0, label: "Up" }, { v: 1, label: "East" }], xlim: [-0.6, 1.6],
+    series: [{ x: [0, 1], y: [st.dU, st.dE], type: "bar", color: C.grey, label: "true" }, { x: [0, 1], y: [dU, dE], type: "bar", color: C.blue, label: "from two geometries" },
+      { x: [0, 1], y: [va, NaN], type: "bar", color: C.orange, label: "vertical-only (ascending)" }], hlines: [{ y: 0, color: "#555", dash: [] }] });
+  AD.table("#tab", ["Geometry", "Unit vector (E, N, U)", "Line of sight (mm)", "Share of north movement seen"],
+    [["Ascending", ua.map((v) => F(v, 3)).join(", "), F(la, 2), F(Math.abs(ua[1]) * 100, 0) + "%"], ["Descending", ud.map((v) => F(v, 3)).join(", "), F(ld, 2), F(Math.abs(ud[1]) * 100, 0) + "%"]]);
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>

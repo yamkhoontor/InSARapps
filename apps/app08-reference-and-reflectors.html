@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 8: Reference Points and Corner Reflectors | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="See the effect of a moving reference, tie InSAR to GNSS, and size a corner reflector.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 8: Reference Points and Corner Reflectors</h1>
+<p class="sub">Chapter 8: Reference Points and Datums</p>
+<p>Every InSAR velocity is relative to a reference. The main simulation shows a profile across a slowly subsiding area measured relative to a local reference, then tied to three GNSS stations by an offset (Figure 8.1, Worked Examples 8.1 and 8.3). The second panel sizes a trihedral corner reflector against the clutter around it (Worked Example 8.2).</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div></div>
+    <div class="panel"><div class="chartbox"><canvas id="c1"></canvas></div></div>
+    <div class="panel"><h2 style="margin-top:0">Corner reflector</h2><div class="tool"><div id="ctl2"></div><div><div class="kpis" id="k2"></div><p id="verdict" style="margin:10px 0 0"></p></div></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> If the reference itself is moving, every velocity on the map is wrong by the same amount, and nothing inside the map reveals it. A tie to a few GNSS stations fixes the datum. A corner reflector's brightness rises with the fourth power of its size, so a modest increase in size gives a large gain.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "reg", label: "True regional subsidence", min: -5, max: 0, step: 0.1, value: -1.0, unit: "mm/yr" },
+  { key: "bowl", label: "Extra subsidence in the bowl", min: 0, max: 10, step: 0.5, value: 4, unit: "mm/yr" },
+  { key: "gn", label: "GNSS noise", min: 0, max: 1, step: 0.05, value: 0.15, unit: "mm/yr" },
+  { key: "seed", label: "Random seed", min: 1, max: 50, step: 1, value: 4, decimals: 0 }], render);
+const s2 = AD.controls("#ctl2", [
+  { key: "a", label: "Inner edge length a", min: 0.2, max: 1.5, step: 0.05, value: 0.8, unit: "m" },
+  { key: "band", label: "Radar band", type: "select", value: "C", options: IN.bandOptions },
+  { key: "shape", label: "Shape", type: "select", value: "tri", options: [{ value: "tri", label: "Triangular trihedral" }, { value: "sq", label: "Square trihedral" }] },
+  { key: "s0", label: "Clutter backscatter σ⁰", min: -20, max: 0, step: 1, value: -10, unit: "dB", decimals: 0 },
+  { key: "A", label: "Resolution cell area", min: 1, max: 200, step: 1, value: 60, unit: "m²", decimals: 0 }], render);
+function render() {
+  const R = AD.rng(st.seed * 17), x = IN.linspace(0, 20, 201), truth = x.map((v) => st.reg - st.bowl * Math.exp(-(((v - 12) / 3) ** 2)));
+  const ref = truth[0], ins = truth.map((v) => v - ref + R.normal(0, 0.2));
+  const gx = [2.5, 8, 17.5], gi = gx.map((g) => Math.round(g * 10)), gv = gi.map((i) => truth[i] + R.normal(0, st.gn));
+  const off = S.mean(gi.map((i, k) => gv[k] - ins[i])), tied = ins.map((v) => v + off);
+  IN.kpis("#kpis", [["Velocity of the local reference", F(ref, 2), "mm/yr (unseen by InSAR alone)"], ["Offset from GNSS tie", F(off, 2), "mm/yr"],
+    ["Bowl centre, relative to reference", F(ins[120], 1), "mm/yr"], ["Bowl centre, after GNSS tie", F(tied[120], 1), "mm/yr (true " + F(truth[120], 1) + ")"]]);
+  AD.plot("#c1", { title: "Profile of line-of-sight velocity", height: 270, xlabel: "distance (km)", ylabel: "mm/yr", legend: "top",
+    series: [{ x, y: ins, color: C.grey, width: 1, label: "InSAR, relative to local reference" }, { x, y: tied, color: C.blue, width: 2, label: "InSAR tied to GNSS" },
+      { x: gx, y: gv, type: "points", size: 6, color: "#222", label: "GNSS stations" }], hlines: [{ y: 0, color: "#555", dash: [] }] });
+  const lam = IN.bands[s2.band] / 1000, rcs = (s2.shape === "sq" ? 12 : 4 / 3) * Math.PI * s2.a ** 4 / (lam * lam);
+  const clut = Math.pow(10, s2.s0 / 10) * s2.A, scr = 10 * Math.log10(rcs / clut);
+  IN.kpis("#k2", [["Peak radar cross-section", F(rcs, 0), "m²"], ["In decibels", F(10 * Math.log10(rcs), 1), "dBm²"], ["Clutter in the cell", F(clut, 1), "m²"], ["Signal-to-clutter ratio", F(scr, 1), "dB"]]);
+  document.getElementById("verdict").innerHTML = IN.verdict(scr >= 10, scr >= 15 ? "Strong reflector" : "Adequate", "Too weak: enlarge the reflector");
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>

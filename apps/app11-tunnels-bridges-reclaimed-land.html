@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 11: Tunnels, Bridges and Reclaimed Land | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="Fit a settlement trough over a tunnel, compute bridge thermal dilation, and fit a consolidation curve.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 11: Tunnels, Bridges and Reclaimed Land</h1>
+<p class="sub">Chapter 11: Bridges, Tunnels, Dams and Reclaimed Land</p>
+<p>Three structures from Chapter 11. The main simulation scatters noisy InSAR points over a Gaussian settlement trough above a tunnel and fits the trough (Figure 11.2, Worked Example 11.2). The second panel computes thermal dilation of a bridge deck and what the satellite sees (Worked Example 11.1). The third fits a consolidation curve to an InSAR record of reclaimed land and estimates the settlement still to come (Figure 11.3, Worked Example 11.3).</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div></div>
+    <div class="panel"><div class="chartbox"><canvas id="c1"></canvas></div></div>
+    <div class="panel"><h2 style="margin-top:0">Bridge thermal dilation</h2><div class="tool"><div id="ctl2"></div><div><div class="kpis" id="k2"></div></div></div></div>
+    <div class="panel"><h2 style="margin-top:0">Consolidation of reclaimed land</h2><div class="tool"><div id="ctl3"></div><div><div class="kpis" id="k3"></div><div class="chartbox"><canvas id="c3"></canvas></div></div></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> Many noisy InSAR points can define a trough as well as a few precise markers, and they cover the ground between instrumented sections. A deck running north–south shows almost no thermal signal. On reclaimed land, a few years of InSAR record can estimate how much settlement is still to come.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "S", label: "Maximum settlement Smax", min: 1, max: 50, step: 0.5, value: 15, unit: "mm" },
+  { key: "i", label: "Trough parameter i", min: 3, max: 30, step: 0.5, value: 10, unit: "m" },
+  { key: "n", label: "Number of InSAR points", min: 10, max: 150, step: 5, value: 45, decimals: 0 },
+  { key: "sd", label: "InSAR noise", min: 0, max: 4, step: 0.1, value: 1.5, unit: "mm" },
+  { key: "seed", label: "Random seed", min: 1, max: 50, step: 1, value: 5, decimals: 0 }], render);
+const s2 = AD.controls("#ctl2", [
+  { key: "L", label: "Deck length from fixed bearing", min: 50, max: 1300, step: 10, value: 300, unit: "m", decimals: 0 },
+  { key: "al", label: "Thermal expansion αT", min: 8, max: 14, step: 0.5, value: 12, unit: "×10⁻⁶ /°C" },
+  { key: "dT", label: "Deck temperature change", min: 0, max: 20, step: 0.5, value: 6, unit: "°C" },
+  { key: "az", label: "Deck bearing (from north)", min: 0, max: 180, step: 5, value: 90, unit: "°", decimals: 0 },
+  { key: "th", label: "Incidence angle", min: 20, max: 46, step: 1, value: 39, unit: "°", decimals: 0 },
+  { key: "hd", label: "Satellite heading", min: -20, max: 200, step: 1, value: -12, unit: "°", decimals: 0 }], render);
+const s3 = AD.controls("#ctl3", [
+  { key: "si", label: "True final settlement s∞", min: 50, max: 800, step: 10, value: 400, unit: "mm", decimals: 0 },
+  { key: "tau", label: "True time constant τ", min: 0.5, max: 15, step: 0.5, value: 4, unit: "years" },
+  { key: "t0", label: "InSAR record starts", min: 0, max: 10, step: 0.5, value: 3, unit: "years" },
+  { key: "t1", label: "InSAR record ends", min: 1, max: 20, step: 0.5, value: 9, unit: "years" },
+  { key: "sd", label: "Noise per date", min: 0, max: 10, step: 0.5, value: 3, unit: "mm" },
+  { key: "tn", label: "Check time t", min: 0, max: 20, step: 0.5, value: 2, unit: "years" }], render);
+function fitGauss(x, y) { let best = null; for (let i = 2; i <= 40; i += 0.1) { const A = x.map((v) => [-Math.exp(-v * v / (2 * i * i))]); const f = AD.lin.lsq(A, y); const ss = S.sum(f.v.map((r) => r * r)); if (!best || ss < best.ss) best = { i, S: f.x[0], ss }; } return best; }
+function render() {
+  const R = AD.rng(st.seed * 13), xs = S.range(st.n).map(() => R.uniform(-50, 50)), ys = xs.map((v) => -st.S * Math.exp(-v * v / (2 * st.i * st.i)) + R.normal(0, st.sd));
+  const g = fitGauss(xs, ys), Vs = Math.sqrt(2 * Math.PI) * st.i * st.S / 1000;
+  IN.kpis("#kpis", [["Trough volume Vs = √(2π) i Smax", F(Vs, 2), "m³ per metre of tunnel"], ["Fitted Smax", F(g.S, 1), "mm (true " + F(st.S, 1) + ")"], ["Fitted i", F(g.i, 1), "m (true " + F(st.i, 1) + ")"],
+    ["Volume from fit", F(Math.sqrt(2 * Math.PI) * g.i * g.S / 1000, 2), "m³ per metre"]]);
+  const xx = IN.linspace(-50, 50, 300);
+  AD.plot("#c1", { title: "Settlement trough above a tunnel", height: 270, xlabel: "distance from tunnel centreline (m)", ylabel: "settlement (mm)", legend: "top",
+    series: [{ x: xs, y: ys, type: "points", size: 3, color: C.grey, label: "InSAR points" }, { x: xx, y: xx.map((v) => -st.S * Math.exp(-v * v / (2 * st.i * st.i))), color: "#222", dash: [6, 4], width: 1.2, label: "true trough" },
+      { x: xx, y: xx.map((v) => -g.S * Math.exp(-v * v / (2 * g.i * g.i))), color: C.blue, width: 2, label: "fitted trough" }] });
+  const dL = s2.al * 1e-6 * s2.L * 1000 * s2.dT, u = IN.los(s2.th, s2.hd), sens = u[0] * Math.sin(s2.az * IN.D2R) + u[1] * Math.cos(s2.az * IN.D2R);
+  IN.kpis("#k2", [["Free-end movement ΔL", F(dL, 1), "mm along the deck"], ["LOS sensitivity along deck", F(sens, 2), Math.abs(sens) < 0.2 ? "deck nearly across the line of sight" : ""], ["Seen in line of sight", F(dL * sens, 1), "mm"]]);
+  const tt = []; for (let x = s3.t0; x <= Math.max(s3.t0 + 1, s3.t1) + 1e-9; x += 12 / 365.25) tt.push(x);
+  const R3 = AD.rng(31), yy = tt.map((x) => -s3.si * (1 - Math.exp(-x / s3.tau)) + R3.normal(0, s3.sd));
+  let best = null; for (let tau = 0.3; tau <= 40; tau *= 1.01) { const A = tt.map((x) => [1, -(1 - Math.exp(-x / tau))]); const f = AD.lin.lsq(A, yy); const ss = S.sum(f.v.map((r) => r * r)); if (!best || ss < best.ss) best = { tau, si: f.x[1], c: f.x[0], ss }; }
+  const sN = s3.si * (1 - Math.exp(-s3.tn / s3.tau)), vN = s3.si / s3.tau * Math.exp(-s3.tn / s3.tau);
+  IN.kpis("#k3", [["Settlement by check time, s(t)", F(sN, 0), "mm"], ["Rate at check time", F(vN, 0), "mm/yr"], ["Remaining after check time", F(s3.si - sN, 0), "mm"],
+    ["Fitted s∞ from InSAR", F(best.si, 0), "mm"], ["Fitted τ", F(best.tau, 1), "years"]]);
+  const tp = IN.linspace(0, Math.max(s3.t1 * 1.4, 4 * s3.tau), 200);
+  AD.plot("#c3", { title: "Consolidation curve fitted to the InSAR record", height: 250, xlabel: "years after reclamation", ylabel: "settlement (mm)", legend: "top",
+    series: [{ x: tt, y: yy, type: "points", size: 2, color: C.grey, label: "InSAR (simulated)" }, { x: tp, y: tp.map((x) => -best.si * (1 - Math.exp(-x / best.tau)) + best.c), color: C.blue, width: 2, label: "fitted curve" }],
+    hlines: [{ y: -best.si + best.c, color: C.grey, label: "fitted final settlement" }] });
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>

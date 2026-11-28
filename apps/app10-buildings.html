@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 10: Buildings: Thermal, Distortion and Tilt | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="Thermal movement of buildings, thermal sensitivity from a time series, angular distortion, tilt and screening.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 10: Buildings: Thermal, Distortion and Tilt</h1>
+<p class="sub">Chapter 10: Monitoring Buildings</p>
+<p>A roof or façade point moves with temperature as well as with settlement. The main simulation builds such a point's time series from a settlement rate and the temperature at each acquisition, then fits velocity and thermal sensitivity together (Figure 10.2, Worked Example 10.1). The second panel computes angular distortion and tilt (Worked Examples 10.2 and 10.3) and a screening category (Table 10.1).</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div></div>
+    <div class="panel grid2"><div class="chartbox"><canvas id="c1"></canvas></div><div class="chartbox"><canvas id="c2"></canvas></div></div>
+    <div class="panel"><h2 style="margin-top:0">Distortion, tilt and screening</h2><div class="tool"><div id="ctl2"></div><div><div class="kpis" id="k2"></div><p id="cat" style="margin:10px 0 0"></p></div></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> Without the thermal term, temperature swings appear as noise, and a trend in acquisition temperatures appears as a false velocity. Ground–wall corners are least affected by heat and best represent the foundation. A screening category is a prompt for inspection, not a structural assessment.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "H", label: "Height of point above base H", min: 10, max: 250, step: 5, value: 120, unit: "m", decimals: 0 },
+  { key: "al", label: "Thermal expansion αT", min: 5, max: 15, step: 0.5, value: 10, unit: "×10⁻⁶ /°C" },
+  { key: "dT", label: "Temperature change ΔT", min: 0, max: 15, step: 0.5, value: 8, unit: "°C" },
+  { key: "th", label: "Incidence angle θ", min: 20, max: 46, step: 1, value: 39, unit: "°", decimals: 0 },
+  { key: "v", label: "Settlement rate (time series)", min: -10, max: 0, step: 0.5, value: -2, unit: "mm/yr" },
+  { key: "ts", label: "Spread of acquisition temperatures", min: 0.5, max: 4, step: 0.1, value: 2, unit: "°C" },
+  { key: "tr", label: "Trend in acquisition temperature", min: -1, max: 1, step: 0.1, value: 0, unit: "°C/yr" },
+  { key: "sd", label: "Noise per date", min: 0.2, max: 3, step: 0.1, value: 1.1, unit: "mm" },
+  { key: "fk", label: "Fit the thermal term", type: "check", value: true },
+  { key: "seed", label: "Random seed", min: 1, max: 50, step: 1, value: 5, decimals: 0 }], render);
+const s2 = AD.controls("#ctl2", [
+  { key: "sA", label: "Settlement at A", min: 0, max: 50, step: 0.5, value: 12, unit: "mm" },
+  { key: "sB", label: "Settlement at B", min: 0, max: 50, step: 0.5, value: 3, unit: "mm" },
+  { key: "L", label: "Distance A–B", min: 5, max: 100, step: 1, value: 30, unit: "m", decimals: 0 },
+  { key: "w", label: "Settlement west side (tilt)", min: -20, max: 0, step: 0.5, value: -2, unit: "mm" },
+  { key: "e", label: "Settlement east side (tilt)", min: -20, max: 0, step: 0.5, value: -6, unit: "mm" },
+  { key: "bw", label: "Building width west–east", min: 10, max: 100, step: 1, value: 40, unit: "m", decimals: 0 },
+  { key: "lim", label: "Distortion limit, 1 in", min: 150, max: 2000, step: 50, value: 500, decimals: 0 }], render);
+function render() {
+  const a = st.al * 1e-6, dth = a * st.H * 1000 * st.dT, k0 = a * st.H * 1000 * Math.cos(st.th * IN.D2R);
+  const R = AD.rng(st.seed * 11), t = [], T = [], y = [];
+  for (let x = 0; x <= 3 + 1e-9; x += 12 / 365.25) { const tc = 29 + st.tr * x + R.normal(0, st.ts); t.push(x); T.push(tc); y.push(st.v * Math.cos(st.th * IN.D2R) * x + k0 * (tc - 29) + R.normal(0, st.sd)); }
+  const Tm = S.mean(T), A = t.map((x, i) => (st.fk ? [1, x, T[i] - Tm] : [1, x])), f = AD.lin.lsq(A, y);
+  IN.kpis("#kpis", [["Thermal rise of point, αHΔT", F(dth, 1), "mm"], ["Seen in line of sight", F(dth * Math.cos(st.th * IN.D2R), 1), "mm"],
+    ["Expected thermal sensitivity", F(k0, 2), "mm LOS per °C"], ["Fitted velocity (LOS)", F(f.x[1], 2) + " ± " + F(Math.sqrt(f.cov[1][1]), 2), "mm/yr (true " + F(st.v * Math.cos(st.th * IN.D2R), 2) + ")"],
+    ["Fitted thermal sensitivity", st.fk ? F(f.x[2], 2) : "–", "mm/°C"]]);
+  const det = y.map((v, i) => v - f.x[0] - f.x[1] * t[i]);
+  AD.plot("#c1", { title: "Detrended movement against temperature", height: 260, xlabel: "air temperature at acquisition (°C)", ylabel: "mm", legend: false,
+    series: [{ x: T, y: det, type: "points", size: 3, color: C.blue }, { x: [Math.min(...T), Math.max(...T)], y: [Math.min(...T), Math.max(...T)].map((v) => (st.fk ? f.x[2] : 0) * (v - Tm)), color: "#222", width: 1.4 }] });
+  AD.plot("#c2", { title: "Time series: raw and with thermal part removed", height: 260, xlabel: "years", ylabel: "LOS (mm)", legend: "top",
+    series: [{ x: t, y, type: "points", size: 2.3, color: C.grey, label: "raw" }, ...(st.fk ? [{ x: t, y: y.map((v, i) => v - f.x[2] * (T[i] - Tm)), type: "points", size: 2.3, color: C.blue, label: "thermal part removed" }] : [])] });
+  const beta = Math.abs(s2.sA - s2.sB) / (s2.L * 1000), w = Math.abs(s2.e - s2.w) / (s2.bw * 1000), dir = s2.e < s2.w ? "east" : s2.e > s2.w ? "west" : "–";
+  IN.kpis("#k2", [["Angular distortion β", beta > 0 ? "1 in " + F(1 / beta, 0) : "0", F(beta, 5)], ["Tilt ω", w > 0 ? "1 in " + F(1 / w, 0) : "0", "towards the " + dir],
+    ["Within limit 1 in " + s2.lim + "?", beta < 1 / s2.lim ? "Yes" : "No", ""]]);
+  const vv = Math.abs(st.v), cat = beta >= 1 / 1000 || vv > 5 ? ["s4", "Red: inspect, monitor, structural review"] : beta >= 1 / 2000 || vv > 2 ? ["s2", "Amber: inspect, consider ground monitoring"] : ["s0", "Green: no action"];
+  document.getElementById("cat").innerHTML = 'Screening category (Table 10.1, using the settlement rate and β): <span class="stage ' + cat[0] + '">' + cat[1] + "</span>";
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>

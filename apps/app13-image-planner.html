@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 13: Image Planner | InSAR for Surveyors and Engineers</title>
+<meta name="description" content="How many images, over what span, and how much storage for a target velocity precision.">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><span class="book">InSAR for Surveyors and Engineers &middot; companion apps</span><a class="home" href="../index.html">&larr; All apps</a></div></header>
+<main class="wrap">
+<h1>App 13: Image Planner</h1>
+<p class="sub">Chapter 13: Data and Software</p>
+<p>Before buying or processing data, check whether the archive can deliver the precision you need. Set the noise per date, the target velocity precision, the time span and the revisit interval. The app applies Equation 13.1, counts the images available, and estimates the storage. The defaults are Worked Examples 13.1 and 13.2.</p>
+<div class="layout">
+  <aside class="panel controls"><h3>Settings</h3><div id="controls"></div></aside>
+  <section class="out">
+    <div class="panel"><div class="kpis" id="kpis"></div><p id="verdict" style="margin:12px 0 0"></p></div>
+    <div class="panel grid2"><div class="chartbox"><canvas id="c1"></canvas></div><div class="chartbox"><canvas id="c2"></canvas></div></div>
+    <div class="panel note"><p><strong>What to notice.</strong> Doubling the time span cuts the number of images needed by a factor of four. Most time-series methods also need at least 20 to 25 images, whatever the formula says. Storage grows quickly: plan for two to three times the raw image volume once intermediate products are included.</p></div>
+  </section>
+</div>
+<style>.tool{display:grid;grid-template-columns:230px 1fr;gap:16px}@media(max-width:820px){.tool{grid-template-columns:1fr}}</style>
+<footer>Copyright &copy; 2026 Yam Khoon Tor. All rights reserved. Companion app to <em>InSAR for Surveyors and Engineers: Satellite Deformation Monitoring of Ground, Buildings and Structures</em>. For readers’ personal study only. All data are simulated or illustrative unless they are a worked example from the book. This app is for education and does not replace professional judgement, project specifications or statutory requirements.</footer>
+</main>
+<script src="../assets/core.js"></script>
+<script src="../assets/plot.js"></script>
+<script src="../assets/insar.js"></script>
+<script>
+"use strict";
+const S = AD.stats, C = AD.colours, IN = AD.insar, F = AD.fmt;
+const st = AD.controls("#controls", [
+  { key: "sd", label: "Noise per date σd", min: 0.5, max: 8, step: 0.5, value: 4, unit: "mm" },
+  { key: "sv", label: "Target precision σv", min: 0.2, max: 5, step: 0.1, value: 1, unit: "mm/yr" },
+  { key: "T", label: "Time span T", min: 0.5, max: 8, step: 0.5, value: 2, unit: "years" },
+  { key: "rev", label: "Revisit interval", min: 6, max: 48, step: 6, value: 6, unit: "days", decimals: 0 },
+  { key: "gb", label: "Size per image", min: 1, max: 10, step: 0.5, value: 4.5, unit: "GB" }], render);
+function render() {
+  const need = 12 * st.sd ** 2 / (st.sv ** 2 * st.T ** 2), avail = Math.floor(st.T * 365 / st.rev) + 1, ach = st.sd / st.T * Math.sqrt(12 / avail);
+  const ok = avail >= Math.max(Math.ceil(need), 25);
+  IN.kpis("#kpis", [["Images needed, 12σd²/(σv²T²)", F(need, 0), "plus a practical minimum of about 20–25"], ["Images available", String(avail), "in the time span"],
+    ["Precision with all images", F(ach, 2), "mm/yr"], ["Storage, raw images", F(avail * st.gb, 0), "GB"]]);
+  document.getElementById("verdict").innerHTML = IN.verdict(ok, "Target achievable", "Not achievable: lengthen the time span or relax the target");
+  const N = IN.linspace(5, 300, 120), Ts = IN.linspace(0.5, 8, 60);
+  AD.plot("#c1", { title: "Precision against number of images", height: 250, xlabel: "number of images", ylabel: "σv (mm/yr)", legend: false,
+    series: [{ x: N, y: N.map((n) => st.sd / st.T * Math.sqrt(12 / n)), color: C.blue, width: 2 }, { x: [avail], y: [ach], type: "points", size: 5, color: C.orange }], hlines: [{ y: st.sv, color: C.green, label: "target" }] });
+  AD.plot("#c2", { title: "Images needed against time span", height: 250, xlabel: "time span (years)", ylabel: "images needed", legend: false,
+    series: [{ x: Ts, y: Ts.map((T) => 12 * st.sd ** 2 / (st.sv ** 2 * T * T)), color: C.blue, width: 2 }, { x: Ts, y: Ts.map((T) => Math.floor(T * 365 / st.rev) + 1), color: C.grey, dash: [6, 4], width: 1.2 }],
+    ylim: [0, Math.max(200, avail * 1.2)] });
+}
+render(); window.addEventListener("resize", () => setTimeout(render, 100));
+</script>
+</body>
+</html>
